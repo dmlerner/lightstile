@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tile picker preview: room name with arrows, a percentage, four buttons and All off. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path android:fillColor="#FF000000" android:pathData="M48,0a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18,20l6,-5v10z M78,20l-6,-5v10z M32,16h32v8h-32z" />
+    <path android:fillColor="#FFFFD54F" android:pathData="M36,32h24v10h-24z" />
+    <path android:fillColor="#FF333B44" android:pathData="M12,50h16v14h-16z M32,50h14v14h-14z M50,50h14v14h-14z M68,50h16v14h-16z" />
+    <path android:fillColor="#FF7F1D1D" android:pathData="M30,70h36v10h-36z" />
+</vector>
