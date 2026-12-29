@@ -19,8 +19,9 @@ import androidx.wear.protolayout.ModifiersBuilders
 object LightsLayout {
     /**
      * Two rings of room buttons and, inside them, the wall switch's four buttons top to bottom as on the switch: Max,
-     * +, −, Off, with the room's level between + and − on the colour button (todo znq8), a pill tinted by the room's
-     * colour pin that reads "62% · Warm" and steps Auto → Warm → Neutral → Cool. The outer ring runs round the edge except a notch at
+     * +, −, Off. Between + and − the room's level ("62%", "62% · Auto" when no colour is pinned) and a row of five
+     * colour buttons, warm to cool (todo n3xe; 0.4 had one button stepping three colours): a tap pins that colour, a
+     * tap on the pinned one (outlined) goes back to Auto. The outer ring runs round the edge except a notch at
      * 12 o'clock, where the tile carousel draws the app icon; the inner ring is two arcs at 9 and 3 o'clock, beside
      * + and −, leaving the top and bottom free for Max and Off. A room's fill shows whether it is on (amber) or off
      * (grey); the selected room has a white outline, so a selected room that is off still looks off. All off is red.
@@ -39,8 +40,8 @@ object LightsLayout {
         val rings = Rings(screenDp, k, fontScale)
 
         val temp = level?.temp ?: ColorTemp.AUTO
-        // The room is the outlined one on the ring; "Bedroom · Night light · Neutral" would not fit at a readable size.
-        val status = error ?: "${level?.let { Lights.text(it) } ?: "--"} · ${temp.label}"
+        // The room is the outlined one on the ring; a pinned colour is the outlined swatch below.
+        val status = "${level?.let { Lights.text(it) } ?: "--"}${if (temp == ColorTemp.AUTO) " · Auto" else ""}"
         val statusColor = when {
             error != null -> AMBER
             level == null || !level.on -> DIM
@@ -53,13 +54,16 @@ object LightsLayout {
         val hp = PLUS_DP * k
         val hm = MAX_DP * k
         val gap = GAP_DP * k
-        val mid = (if (error != null) STATUS_ERROR_DP else STATUS_DP) * k // an error takes two lines
+        val levelH = LEVEL_DP * k
+        val swatchH = SWATCH_DP * k
+        val mid = levelH + gap + swatchH // the level line and the colour row; an error takes both
         val plusY = mid / 2 + gap + hp / 2 // centre of + / − from the screen centre
         val maxY = mid / 2 + gap + hp + gap + hm / 2 // centre of Max / Off
         val plusW = pillWidth(rings.center, hp, plusY)
         val maxW = minOf(pillWidth(rings.outerIn - RING_GAP_DP * k, hm, maxY), MAX_PILL_DP * k)
         val statusW = 2 * rings.center - 2 * gap
-        val statusSp = if (error != null) 10.5f * k else minOf(15f * k, 0.95f * (statusW - mid) / (labelWidth(status) * fontScale))
+        // As big as fits the line both ways (the watch's text size setting scales sp, so divide it back out).
+        val statusSp = minOf(14f * k, 0.95f * statusW / (labelWidth(status) * fontScale), levelH / (LINE_HEIGHT * fontScale))
 
         val content = Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -67,12 +71,16 @@ object LightsLayout {
             .addContent(spacer(gap))
             .addContent(box(LightsTileService.Click.UP, "+", plusW, hp, "Brighter", BUTTON, WHITE, 26f * k))
             .addContent(spacer(gap))
-            .addContent(
-                box(
-                    LightsTileService.Click.COLOR, status, statusW, mid, "${room.name} colour ${temp.label}, tap for ${temp.next().label}",
-                    TINT[temp]!!, statusColor, statusSp, bold = error == null, maxLines = if (error != null) 2 else 1,
-                ),
-            )
+            .apply {
+                if (error != null) {
+                    addContent(box(LightsTileService.Click.REFRESH, error, statusW, mid, error, BLACK, statusColor, 11f * k, bold = false, maxLines = 3))
+                } else {
+                    addContent(Box.Builder().setWidth(dp(statusW)).setHeight(dp(levelH)).addContent(text(status, statusSp, statusColor, bold = true)).build())
+                    addContent(spacer(gap))
+                    // The row's middle sits swatchH / 2 below the screen's middle; as wide as fits inside the inner ring.
+                    addContent(swatches(room.name, temp, pillWidth(rings.center, swatchH, mid / 2 - swatchH / 2), swatchH, k))
+                }
+            }
             .addContent(spacer(gap))
             .addContent(box(LightsTileService.Click.DOWN, "−", plusW, hp, "Dimmer", BUTTON, WHITE, 26f * k))
             .addContent(spacer(gap))
@@ -155,8 +163,12 @@ object LightsLayout {
                 val a = (span.start + span.endInclusive) / 2
                 // A round end adds half the thickness beyond the line's length, so the line is shorter by that.
                 val deg = span.endInclusive - span.start - thick / run.rMid / RAD
-                // An anticlockwise arc measures its anchor angle anticlockwise too.
-                val upright = run.outer && a > 90f && a < 270f
+                // Text direction (todo n3xe): every label reads clockwise, its letters' tops toward the rim, except outer
+                // ring labels well into the bottom half, which read anticlockwise (tops toward the middle) so they stand
+                // upright. Sideways labels near 9 and 3 o'clock stay clockwise, so on each side both rings read the same
+                // way: up the left side, down the right (0.4 flipped at exactly 3 / 9, so Hall bath read down between
+                // Hall and Bed bath reading up). An anticlockwise arc measures its anchor angle anticlockwise too.
+                val upright = run.outer && a > 90f + SIDEWAYS_DEG && a < 270f - SIDEWAYS_DEG
                 val parts = mutableListOf<LayoutElementBuilders.LayoutElement>()
                 fun line(rOut: Float, t: Float, length: Float, color: Int) = parts.add(
                     ring(rOut, a, false, LayoutElementBuilders.ArcLine.Builder()
@@ -211,12 +223,12 @@ object LightsLayout {
         return if (reach <= 0f) h else 2 * (Math.sqrt(reach.toDouble()).toFloat() + h / 2)
     }
 
-    private fun load(id: String) = ModifiersBuilders.Clickable.Builder()
+    internal fun load(id: String) = ModifiersBuilders.Clickable.Builder()
         .setId(id)
         .setOnClick(ActionBuilders.LoadAction.Builder().build())
         .build()
 
-    private fun box(
+    internal fun box(
         id: String, label: String, w: Float, h: Float, desc: String, bg: Int, fg: Int, size: Float, radius: Float = h / 2,
         bold: Boolean = true, maxLines: Int = 1,
     ): LayoutElementBuilders.LayoutElement {
@@ -240,9 +252,66 @@ object LightsLayout {
             .build()
     }
 
-    private fun spacer(h: Float) = LayoutElementBuilders.Spacer.Builder().setHeight(dp(h)).setWidth(dp(1f)).build()
+    /**
+     * The five colour buttons, warm to cool, each a dot of its colour; the pinned one has a white ring round it (with a
+     * black gap, so the ring shows on the near-white cool dots too). At most [w] wide, [h] tall.
+     */
+    private fun swatches(roomName: String, pinned: ColorTemp, w: Float, h: Float, k: Float): LayoutElementBuilders.LayoutElement {
+        val gap = SWATCH_GAP_DP * k
+        val d = minOf(h, (w - gap * (ColorTemp.PRESETS.size - 1)) / ColorTemp.PRESETS.size)
+        val row = LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+        ColorTemp.PRESETS.forEachIndexed { i, t ->
+            if (i > 0) row.addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(gap)).setHeight(dp(1f)).build())
+            val on = t == pinned
+            val desc = "$roomName ${t.label} ${t.kelvin} K" + if (on) ", pinned, tap for Auto" else ""
+            row.addContent(dotButton(LightsTileService.Click.color(t), desc, SWATCH[t]!!, on, d, k))
+        }
+        return row.build()
+    }
 
-    private fun text(s: String, size: Float, color: Int, bold: Boolean = false, maxLines: Int = 1) = Text.Builder()
+
+    /** One colour dot of diameter [d], clickable as [id]; [on] puts a white ring round it (with a black gap, so it shows on near-white dots). */
+    internal fun dotButton(id: String, desc: String, color: Int, on: Boolean, d: Float, k: Float): LayoutElementBuilders.LayoutElement {
+        val ring = SELECTED_BORDER_DP * k
+        val dot = d - 2 * (ring + SWATCH_RING_GAP_DP * k)
+        val outer = ModifiersBuilders.Modifiers.Builder()
+            .setClickable(load(id))
+            .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(desc).build())
+        if (on) {
+            outer.setBackground(
+                ModifiersBuilders.Background.Builder().setColor(argb(SELECTED))
+                    .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(d / 2)).build()).build(),
+            )
+        }
+        val inner = d - 2 * ring
+        val gapBox = Box.Builder().setWidth(dp(inner)).setHeight(dp(inner))
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder().setBackground(
+                    ModifiersBuilders.Background.Builder().setColor(argb(BLACK))
+                        .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(inner / 2)).build()).build(),
+                ).build(),
+            )
+            .addContent(
+                Box.Builder().setWidth(dp(dot)).setHeight(dp(dot))
+                    .setModifiers(
+                        ModifiersBuilders.Modifiers.Builder().setBackground(
+                            ModifiersBuilders.Background.Builder().setColor(argb(color))
+                                .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(dot / 2)).build()).build(),
+                        ).build(),
+                    ).build(),
+            )
+            .build()
+        return Box.Builder().setWidth(dp(d)).setHeight(dp(d))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(outer.build())
+            .addContent(gapBox)
+            .build()
+    }
+
+    internal fun spacer(h: Float) = LayoutElementBuilders.Spacer.Builder().setHeight(dp(h)).setWidth(dp(1f)).build()
+
+    internal fun text(s: String, size: Float, color: Int, bold: Boolean = false, maxLines: Int = 1) = Text.Builder()
         .setText(s)
         .setMaxLines(maxLines)
         .setMultilineAlignment(LayoutElementBuilders.TEXT_ALIGN_CENTER)
@@ -267,13 +336,21 @@ object LightsLayout {
     /** Each inner arc spans this either side of 9 / 3 o'clock; more would run into Max and Off. */
     const val INNER_HALF_DEG = 50f
     const val SELECTED_BORDER_DP = 2.5f
-    /** + / − : 32 until the colour button (todo znq8) took the room between them. */
-    const val PLUS_DP = 28f
-    const val MAX_DP = 28f
+    /** Outer ring labels centred within this of 3 / 9 o'clock read with their side (clockwise), not upright. */
+    const val SIDEWAYS_DEG = 25f
+    /** + / − : 32 until the colour button (todo znq8) took the room between them, 26 since the colour row (n3xe). */
+    const val PLUS_DP = 26f
+    /** Max / Off: 28 until the colour row; Max's top is now about 39 dp below the top edge, still clear of the app icon. */
+    const val MAX_DP = 26f
     const val GAP_DP = 3f
-    /** The colour button (the status line on a pill). */
-    const val STATUS_DP = 22f
-    const val STATUS_ERROR_DP = 30f
+    /** The level line ("62% · Auto") and, under it, the row of colour buttons. */
+    const val LEVEL_DP = 16f
+    const val SWATCH_DP = 24f
+    /** A text line's height per sp of font size (system font, ascent to descent plus a little). */
+    const val LINE_HEIGHT = 1.15f
+    const val SWATCH_GAP_DP = 2.5f
+    /** Black between a pinned dot and its white ring. */
+    const val SWATCH_RING_GAP_DP = 1.5f
     /** Max / Off width: as wide as clears the inner ring's arcs at [INNER_HALF_DEG]. */
     const val MAX_PILL_DP = 84f
 
@@ -285,12 +362,13 @@ object LightsLayout {
     const val LIT = 0xFFFFD54F.toInt()
     const val SELECTED = 0xFFFFFFFF.toInt()
     const val BUTTON = 0xFF333B44.toInt()
-    /** The colour button's fill per colour pin: Auto is a plain button; the pins hint at their colour. */
-    val TINT = mapOf(
-        ColorTemp.AUTO to BUTTON,
-        ColorTemp.WARM to 0xFF6B360A.toInt(),
-        ColorTemp.NEUTRAL to 0xFF55503F.toInt(),
-        ColorTemp.COOL to 0xFF1E416B.toInt(),
+    /** Each colour button's dot: roughly the light's colour, the cool end nudged blue so the five tell apart. */
+    val SWATCH = mapOf(
+        ColorTemp.WARM to 0xFFFF8A2A.toInt(),
+        ColorTemp.SOFT to 0xFFFFB45E.toInt(),
+        ColorTemp.NEUTRAL to 0xFFFFDDB0.toInt(),
+        ColorTemp.CRISP to 0xFFF4F1EC.toInt(),
+        ColorTemp.COOL to 0xFFC4D8FF.toInt(),
     )
     const val ALL_OFF_BG = 0xFF7F1D1D.toInt()
 }

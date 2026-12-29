@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Lights</string>
     <string name="tile_label">Lights</string>
+    <string name="tile_label_tv77">TV 77</string>
 </resources>

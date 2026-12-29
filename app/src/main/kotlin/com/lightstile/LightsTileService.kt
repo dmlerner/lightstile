@@ -1,5 +1,6 @@
 package com.lightstile
 
+import com.wearcommon.*
 import android.content.Context
 import android.util.Log
 import androidx.wear.protolayout.ResourceBuilders
@@ -89,9 +90,9 @@ class LightsTileService : TileService() {
                 press(room, kind.button.n, false, base)
             }
             Click.AllOff -> press(Lights.ROOMS[0].id, Button.OFF.n, true, base)
-            Click.Color -> {
+            is Click.Color -> {
                 val i = TapStore.roomIndex(this)
-                press(Lights.ROOMS[i].id, base[i].temp.next().button, false, base)
+                press(Lights.ROOMS[i].id, kind.temp.pickFrom(base[i].temp).button, false, base)
             }
         }
     }
@@ -176,12 +177,13 @@ class LightsTileService : TileService() {
         data class Select(val index: Int) : Click
         data class Press(val button: Button) : Click
         data object AllOff : Click
-        /** The colour button: the selected room's next [ColorTemp]. */
-        data object Color : Click
+        /** A colour button: pin the selected room at [temp], or back to Auto if it is already there. */
+        data class Color(val temp: ColorTemp) : Click
 
         companion object {
             fun parse(id: String): Click? = when {
                 id.startsWith(ROOM) -> id.removePrefix(ROOM).toIntOrNull()?.takeIf { it in Lights.ROOMS.indices }?.let { Select(it) }
+                id.startsWith(COLOR) -> ColorTemp.PRESETS.firstOrNull { color(it) == id }?.let { Color(it) }
                 else -> parseButton(id)
             }
 
@@ -191,7 +193,6 @@ class LightsTileService : TileService() {
                 DOWN -> Press(Button.DIMMER)
                 OFF -> Press(Button.OFF)
                 ALL_OFF -> AllOff
-                COLOR -> Color
                 else -> null // "refresh", "" (first draw) and anything unknown just re-read
             }
 
@@ -203,7 +204,9 @@ class LightsTileService : TileService() {
             const val DOWN = "b3"
             const val OFF = "b4"
             const val ALL_OFF = "all_off"
-            const val COLOR = "ct"
+            /** A colour button: "ct:<ColorTemp.id>" (0.4's one stepping button was a bare "ct", now ignored). */
+            const val COLOR = "ct:"
+            fun color(t: ColorTemp) = "$COLOR${t.id}"
             const val REFRESH = "refresh"
         }
     }

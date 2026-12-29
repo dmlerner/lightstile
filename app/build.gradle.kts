@@ -1,8 +1,8 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
 }
 
 // Home Assistant settings. The token is never committed: it is read from the file named by
@@ -23,8 +23,8 @@ android {
         applicationId = "com.lightstile"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4"
+        versionCode = 10
+        versionName = "0.8"
 
         // Tried in this order; whichever answered last is tried first next time.
         buildConfigField("String", "HA_URLS", quoted(prop(
@@ -63,18 +63,20 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-    implementation("androidx.wear.protolayout:protolayout:1.3.0")
-    implementation("androidx.wear.tiles:tiles:1.5.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.1")
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(project(":tilehost"))
+    implementation(project(":common"))
+    implementation(libs.protolayout)
+    implementation(libs.tiles)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
+    implementation(libs.work.runtime.ktx)
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+    testImplementation(libs.coroutines.test)
     // LayoutRenderTest: draws the tile with the real tile renderer to app/build/render/*.png.
-    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation(libs.robolectric)
     // debug, not test: a test-only aar gets no R class, and the renderer needs its styles. Release APK leaves it out.
-    debugImplementation("androidx.wear.tiles:tiles-renderer:1.5.0")
-    testImplementation("androidx.test:core:1.6.1")
+    debugImplementation(libs.tiles.renderer)
+    testImplementation(libs.androidx.test.core)
 }

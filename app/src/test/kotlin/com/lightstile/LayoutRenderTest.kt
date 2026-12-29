@@ -62,6 +62,8 @@ class LayoutRenderTest {
         val bb = Lights.roomIndex("bedroom bathroom")
         val neutral = levels.toMutableList().also { it[bb] = Level(true, 1, nightOnly = true, temp = ColorTemp.NEUTRAL) }
         render("pw5_long_status", bb, neutral, null, 240)
+        val soft = levels.toMutableList().also { it[office] = Level(true, 120, temp = ColorTemp.SOFT) }
+        render("pw5_office_soft", office, soft, null, 240)
     }
 
     @Test fun smallScreen() { render("small_192", Lights.roomIndex("office bathroom"), levels, null, 192) }
@@ -92,7 +94,9 @@ class LayoutRenderTest {
         assertEquals(LightsTileService.Click.UP, tap(160f, 188f))
         assertEquals(LightsTileService.Click.DOWN, tap(320f, 290f))
         assertEquals(LightsTileService.Click.OFF, tap(240f, 357f))
-        assertEquals(LightsTileService.Click.COLOR, tap(240f, 240f)) // the colour pill between + and −
+        // the colour row under the level line, warm to cool (each dot about 24 dp = 48 px apart)
+        val y = 262f
+        ColorTemp.PRESETS.forEachIndexed { i, t -> assertEquals(t.id, LightsTileService.Click.color(t), tap(240f + (i - 2) * 53f, y)) }
         assertEquals(LightsTileService.Click.REFRESH, tap(240f, 20f)) // the notch at 12 o'clock, under the app icon
         assertEquals(LightsTileService.Click.REFRESH, tap(345f, 115f)) // between Max and the inner ring
     }

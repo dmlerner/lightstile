@@ -1,5 +1,6 @@
 package com.lightstile
 
+import com.wearcommon.*
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -15,22 +16,27 @@ data class Room(val id: String, val name: String, val entity: String, val short:
 enum class Button(val n: Int) { MAX(1), BRIGHTER(2), DIMMER(3), OFF(4) }
 
 /**
- * A room's colour temperature, set by the tile's colour button (AppDaemon's `light_tile_color`, todo znq8). [AUTO]
- * follows the sun schedule; the others pin the room at warm (2200 K), neutral (3500 K) or cool (6500 K) until it is
- * set back to Auto or the room has been off a while. [id] is AppDaemon's name, [label] the button's.
+ * A room's colour temperature, set by the tile's five colour buttons (AppDaemon's `light_tile_color`, todo znq8, five
+ * since todo n3xe). [AUTO] follows the sun schedule; the others pin the room at that colour until it is set back to
+ * Auto or the room has been off a while. Declared warm to cool, the order the buttons sit in, evenly spaced in mired
+ * (AppDaemon's `TILE_COLOR_PRESETS`). [id] is AppDaemon's name, [label] the spoken one, [kelvin] the colour.
+ * [button] is fixed per colour, not the ordinal, so a tap queued before an update still means the same colour.
  */
-enum class ColorTemp(val id: String, val label: String) {
-    AUTO("auto", "Auto"), WARM("warm", "Warm"), NEUTRAL("neutral", "Neutral"), COOL("cool", "Cool");
+enum class ColorTemp(val id: String, val label: String, val kelvin: Int, val button: Int) {
+    AUTO("auto", "Auto", 0, 10),
+    WARM("warm", "Warm", 2200, 11),
+    SOFT("soft", "Soft", 2700, 14),
+    NEUTRAL("neutral", "Neutral", 3500, 12),
+    CRISP("crisp", "Crisp", 4500, 15),
+    COOL("cool", "Cool", 6500, 13);
 
-    /** What one tap of the button picks next: Auto → Warm → Neutral → Cool → Auto. */
-    fun next(): ColorTemp = entries[(ordinal + 1) % entries.size]
-
-    /** A colour pick travels the tap queue as a "button" number of its own, above the switch's 1-4. */
-    val button: Int get() = BUTTON_BASE + ordinal
+    /** What tapping this colour's button does to a room now at [current]: pins it, or unpins it if already pinned here. */
+    fun pickFrom(current: ColorTemp): ColorTemp = if (this == current) AUTO else this
 
     companion object {
-        const val BUTTON_BASE = 10
-        fun ofButton(n: Int): ColorTemp? = entries.getOrNull(n - BUTTON_BASE)
+        /** The colours with a button, warm to cool. */
+        val PRESETS = entries.filter { it != AUTO }
+        fun ofButton(n: Int): ColorTemp? = entries.firstOrNull { it.button == n }
         fun ofId(id: String?): ColorTemp = entries.firstOrNull { it.id == id } ?: AUTO
     }
 }

@@ -1,5 +1,6 @@
 package com.lightstile
 
+import com.wearcommon.*
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,7 +251,11 @@ class LightsTest {
         assertEquals(LightsTileService.Click.Press(Button.BRIGHTER), LightsTileService.Click.parse("b2"))
         assertEquals(LightsTileService.Click.Press(Button.DIMMER), LightsTileService.Click.parse("b3"))
         assertEquals(LightsTileService.Click.Press(Button.OFF), LightsTileService.Click.parse("b4"))
-        assertEquals(LightsTileService.Click.Color, LightsTileService.Click.parse("ct"))
+        assertEquals(LightsTileService.Click.Color(ColorTemp.SOFT), LightsTileService.Click.parse("ct:soft"))
+        ColorTemp.PRESETS.forEach { assertEquals(LightsTileService.Click.Color(it), LightsTileService.Click.parse(LightsTileService.Click.color(it))) }
+        assertNull(LightsTileService.Click.parse("ct")) // 0.4's stepping button
+        assertNull(LightsTileService.Click.parse("ct:auto")) // no Auto button: tap the lit colour instead
+        assertNull(LightsTileService.Click.parse("ct:pink"))
         assertEquals(LightsTileService.Click.AllOff, LightsTileService.Click.parse("all_off"))
         assertNull(LightsTileService.Click.parse("refresh"))
         assertNull(LightsTileService.Click.parse(""))
@@ -393,13 +398,18 @@ class LightsTest {
         assertTrue(Lights.parse(List(n) { entry("off", null) } + missing.toString()).all { it.temp == ColorTemp.AUTO })
     }
 
-    @Test fun colourCycles() {
-        assertEquals(
-            listOf(ColorTemp.WARM, ColorTemp.NEUTRAL, ColorTemp.COOL, ColorTemp.AUTO),
-            generateSequence(ColorTemp.AUTO.next()) { it.next() }.take(4).toList(),
-        )
+    @Test fun colourButtons() {
+        assertEquals(listOf("warm", "soft", "neutral", "crisp", "cool"), ColorTemp.PRESETS.map { it.id })
+        assertEquals(ColorTemp.PRESETS.map { it.kelvin }.sorted(), ColorTemp.PRESETS.map { it.kelvin })
+        // a tap pins that colour; tapping the pinned one goes back to Auto
+        assertEquals(ColorTemp.SOFT, ColorTemp.SOFT.pickFrom(ColorTemp.AUTO))
+        assertEquals(ColorTemp.SOFT, ColorTemp.SOFT.pickFrom(ColorTemp.COOL))
+        assertEquals(ColorTemp.AUTO, ColorTemp.SOFT.pickFrom(ColorTemp.SOFT))
         ColorTemp.entries.forEach { assertEquals(it, ColorTemp.ofButton(it.button)) }
         Button.entries.forEach { assertNull(ColorTemp.ofButton(it.n)) }
+        // 0.4's numbers kept, so a tap queued across the update still means the same colour
+        assertEquals(listOf(10, 11, 12, 13), listOf(ColorTemp.AUTO, ColorTemp.WARM, ColorTemp.NEUTRAL, ColorTemp.COOL).map { it.button })
+        assertEquals(ColorTemp.entries.size, ColorTemp.entries.map { it.button }.toSet().size)
     }
 
     @Test fun colourTapIsItsOwnEvent() {

@@ -1,5 +1,6 @@
 package com.lightstile
 
+import com.wearcommon.*
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
